@@ -164,7 +164,13 @@ export function BuildEditor({
                 {'substats' in x && (
                   <small>
                     {x.substats
-                      .map((s) => s.name + ' ' + (s.value ?? '?'))
+                      .map(
+                        (s) =>
+                          s.name +
+                          ' ' +
+                          (s.value ?? '?') +
+                          (s.inactive ? ' (неактивно)' : ''),
+                      )
                       .join(' · ')}
                   </small>
                 )}

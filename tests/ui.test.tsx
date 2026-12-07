@@ -46,12 +46,14 @@ it('оставляет портрет Путешественника при от
   expect(images).toHaveLength(1)
   expect(images[0].getAttribute('src')).toContain('UI_AvatarIcon_PlayerBoy.png')
 })
-it('создаёт предмет в редакторе и сохраняет всю сборку только по подтверждению', async () => {
+it('сохраняет сборку автоматически после создания и выбора оружия', async () => {
   const user = userEvent.setup()
   const save = vi.fn()
   render(<BuildEditor initial={empty()} save={save} cancel={() => {}} />)
   await user.type(screen.getByLabelText('Название сборки'), 'Моя сборка')
-  await user.selectOptions(screen.getByLabelText('Персонаж'), '10000052')
+  await user.click(screen.getByRole('button', { name: 'Выберите персонажа' }))
+  await user.type(screen.getByRole('searchbox', { name: 'Поиск персонажа' }), 'Райдэн')
+  await user.click(screen.getByRole('button', { name: /^Райдэн/ }))
   await user.click(
     screen.getByRole('button', { name: /Оружие Выбрать предмет/ }),
   )
@@ -59,14 +61,12 @@ it('создаёт предмет в редакторе и сохраняет в
   await user.type(screen.getByLabelText('Поиск по справочнику'), 'улов')
   await user.click(screen.getByRole('button', { name: /Улов/ }))
   await user.click(screen.getByRole('button', { name: 'Сохранить' }))
-  expect(save).not.toHaveBeenCalled()
-  await user.click(screen.getByRole('button', { name: 'Сохранить сборку' }))
-  const next = validate(save.mock.calls[0][0] as Wardrobe)
+  const next = validate(save.mock.lastCall?.[0] as Wardrobe)
   expect(next.characters[0].id).toBe('10000052')
   expect(next.weapons[0].key).toBe('13415')
   expect(next.builds[0].weapon).toBe(next.weapons[0].id)
 })
-it('выбирает артефакт из коллекции и после отмены сохраняет исходную запись', async () => {
+it('сохраняет выбранный артефакт до закрытия редактора', async () => {
   const user = userEvent.setup()
   const data = structuredClone(examples[0])
   const original = structuredClone(data.builds[0])
@@ -85,9 +85,11 @@ it('выбирает артефакт из коллекции и после от
     screen.getByRole('button', { name: 'Цветок Выбрать предмет' }),
   )
   await user.click(screen.getByRole('button', { name: /Великолепная цуба/ }))
-  await user.click(screen.getByRole('button', { name: 'Отмена' }))
+  const next = validate(save.mock.lastCall?.[0] as Wardrobe)
+  expect(next.builds[0].artifacts.flower).toBe(data.artifacts[0].id)
+  await user.click(screen.getByRole('button', { name: 'Закрыть' }))
   expect(cancel).toHaveBeenCalledOnce()
-  expect(save).not.toHaveBeenCalled()
+  expect(save).toHaveBeenCalledOnce()
   expect(original.artifacts).toEqual({})
 })
 it('фильтрует сборки по стихии и названию', async () => {

@@ -115,7 +115,13 @@ export function EquipmentTooltip({
             {artifact && artifact.substats.length > 0 && (
               <span className="equipment-tooltip-substats">
                 {artifact.substats.map((stat) => (
-                  <span key={stat.name}>{statText(stat, true)}</span>
+                  <span
+                    key={stat.name}
+                    className={stat.inactive ? 'inactive-stat' : undefined}
+                  >
+                    {statText(stat, true)}
+                    {stat.inactive && ' (неактивно)'}
+                  </span>
                 ))}
               </span>
             )}

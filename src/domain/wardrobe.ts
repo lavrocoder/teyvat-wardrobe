@@ -31,7 +31,10 @@ const artifactSchema = z.strictObject({
   level: level(0, 20),
   rarity: level(1, 5),
   main: stat.nullable().default(null),
-  substats: z.array(stat).max(4).default([]),
+  substats: z
+    .array(stat.extend({ inactive: z.boolean().optional() }))
+    .max(4)
+    .default([]),
 })
 const buildSchema = z.strictObject({
   id,

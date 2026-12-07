@@ -29,18 +29,22 @@ it('сохраняет пример из главного экрана и отк
   const view = render(<App />)
   await user.click(await screen.findByRole('button', { name: /Взрыв стихии/ }))
   const dialog = screen.getByRole('dialog', { name: 'Сборка по образцу' })
+  expect((await database.read()).data.artifacts).toHaveLength(0)
   await user.click(
-    within(dialog).getByRole('button', { name: 'Сохранить сборку' }),
+    within(dialog).getByRole('textbox', { name: 'Название сборки' }),
   )
+  await user.keyboard('{End}!')
+  await user.click(within(dialog).getByText('Закрыть', { selector: 'button' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect((await database.read()).data.artifacts).toHaveLength(5)
   view.unmount()
   render(<App />)
   expect(
-    await screen.findByRole('button', { name: /Взрыв стихии/ }),
+    await screen.findByRole('button', { name: /Взрыв стихии!/ }),
   ).toBeTruthy()
   await user.click(screen.getByRole('link', { name: 'Оружие' }))
   await user.click(await screen.findByRole('button', { name: /Сияющая жатва/ }))
+  await user.click(await screen.findByRole('button', { name: 'Редактировать оружие' }))
   await user.click(screen.getByRole('button', { name: 'Удалить запись' }))
   await user.click(screen.getByRole('button', { name: 'Да, удалить' }))
   expect(screen.getByRole('alert').textContent).toContain(

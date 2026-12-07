@@ -363,6 +363,7 @@ export function Collection({
         buildCount,
         name: w.name,
         icon: w.icon,
+        weaponRarity: w.rarity,
         detail: w.type,
         level: row.level,
         first: w.type,
@@ -452,7 +453,16 @@ export function Collection({
           <button key={x.id} onClick={() => edit(x.id)}>
             {'equipment' in x && x.equipment ? (
               <EquipmentTooltip item={x.equipment}>
-                <Picture icon={x.icon} />
+                {x.weaponRarity === undefined ? (
+                  <Picture icon={x.icon} />
+                ) : (
+                  <span
+                    className="collection-weapon-icon"
+                    data-rarity={x.weaponRarity}
+                  >
+                    <Picture icon={x.icon} />
+                  </span>
+                )}
               </EquipmentTooltip>
             ) : (
               <Picture icon={x.icon} />

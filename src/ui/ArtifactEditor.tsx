@@ -84,7 +84,7 @@ export function ArtifactEditor({
   const mainValue =
     artifactMainValue(mainName, rarity, level) ??
     (original?.main?.name === mainName ? original.main.value : null)
-  const [substats, setSubstats] = useState(() =>
+  const [substats, setSubstats] = useState<Artifact['substats']>(() =>
     Array.from(
       { length: 4 },
       (_, i) => original?.substats[i] ?? { name: '', value: null },
@@ -344,7 +344,9 @@ export function ArtifactEditor({
                     setSubstats(
                       substats.map((entry, i) =>
                         i === index
-                          ? { name, value: name ? entry.value : null }
+                          ? name
+                            ? { ...entry, name }
+                            : { name: '', value: null }
                           : entry,
                       ),
                     )
@@ -374,6 +376,26 @@ export function ArtifactEditor({
                   )
                 }
               />
+              <label className="artifact-inactive">
+                <input
+                  type="checkbox"
+                  aria-label={'Неактивна характеристика ' + (index + 1)}
+                  disabled={!stat.name}
+                  checked={stat.inactive === true}
+                  onChange={(event) => {
+                    const checked = event.target.checked
+                    setSubstats(
+                      substats.map((entry, i) => {
+                        if (i !== index) return entry
+                        return checked
+                          ? { ...entry, inactive: true }
+                          : { name: entry.name, value: entry.value }
+                      }),
+                    )
+                  }}
+                />
+                Неактивно
+              </label>
             </div>
           ))}
         </section>

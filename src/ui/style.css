@@ -525,16 +525,24 @@ select optgroup {
   border-radius: 5px;
   color: var(--muted);
 }
-.gear-slot[data-rarity='2'] {
+.collection-weapon-icon {
+  display: inline-flex;
+  border-radius: 8px;
+  background: #222b37;
+}
+.collection-weapon-icon > :is(img, .fallback) {
+  background: transparent;
+}
+:is(.gear-slot, .collection-weapon-icon)[data-rarity='2'] {
   background: #305446;
 }
-.gear-slot[data-rarity='3'] {
+:is(.gear-slot, .collection-weapon-icon)[data-rarity='3'] {
   background: #345675;
 }
-.gear-slot[data-rarity='4'] {
+:is(.gear-slot, .collection-weapon-icon)[data-rarity='4'] {
   background: #5e4778;
 }
-.gear-slot[data-rarity='5'] {
+:is(.gear-slot, .collection-weapon-icon)[data-rarity='5'] {
   background: #765334;
 }
 .gear-slot img,
@@ -603,6 +611,24 @@ select optgroup {
   gap: 3px;
   margin-top: 3px;
   color: #a7d5b3;
+}
+.equipment-tooltip-substats .inactive-stat {
+  color: var(--muted);
+}
+.artifact-inactive {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+.artifact-inactive input {
+  margin: 0;
+  accent-color: var(--gold);
+}
+.artifact-inactive:focus-within {
+  color: var(--text);
 }
 .gear-rank {
   bottom: 0;
