@@ -2,15 +2,19 @@ import { z } from 'zod'
 import { artifacts, characters, slots, weapons } from '../catalog'
 
 z.config(z.locales.ru())
+export const artifactMaxLevel = [0, 4, 4, 12, 16, 20] as const
 const id = z.string().trim().min(1).max(120)
 const name = z.string().trim().min(1).max(120)
 const level = (min: number, max: number) =>
   z.number().int().min(min).max(max).nullable().default(null)
-const characterSchema = z.strictObject({
-  id,
-  level: level(1, 100),
-  constellation: level(0, 6),
-})
+// Старые сохранения могут содержать два поля, которые больше не хранятся.
+const characterSchema = z
+  .strictObject({
+    id,
+    level: z.unknown().optional(),
+    constellation: z.unknown().optional(),
+  })
+  .transform(({ id }) => ({ id }))
 const weaponSchema = z.strictObject({
   id,
   key: id,
@@ -50,6 +54,15 @@ export type Weapon = Wardrobe['weapons'][number]
 export type Artifact = Wardrobe['artifacts'][number]
 export type Build = Wardrobe['builds'][number]
 export type Group = 'characters' | 'weapons' | 'artifacts' | 'builds'
+export function buildUsesItem(
+  build: Build,
+  group: Exclude<Group, 'builds'>,
+  id: string,
+) {
+  if (group === 'characters') return build.character === id
+  if (group === 'weapons') return build.weapon === id
+  return Object.values(build.artifacts).includes(id)
+}
 export const groups: Group[] = ['characters', 'weapons', 'artifacts', 'builds']
 export const labels: Record<Group, string> = {
   characters: 'Персонажи',
@@ -84,7 +97,7 @@ export function validate(data: Wardrobe) {
     if (
       a.rarity !== null &&
       a.level !== null &&
-      a.level > [0, 4, 4, 12, 16, 20][a.rarity]
+      a.level > artifactMaxLevel[a.rarity]
     )
       throw Error(info.name + ': уровень слишком высокий для этой редкости')
     const names = [a.main, ...a.substats]
@@ -133,7 +146,7 @@ export interface Change {
 }
 function title(row: Character | Build | Artifact | Weapon) {
   if ('name' in row) return row.name
-  if ('constellation' in row) return characters.get(row.id)?.name
+  if (!('key' in row)) return characters.get(row.id)?.name
   return itemText(row)
 }
 export function previewImport(base: Wardrobe, raw: unknown) {
@@ -176,7 +189,7 @@ export function itemText(item: Weapon | Artifact) {
   const bits = [info?.name ?? item.key]
   if (item.level !== null) bits.push('Ур. ' + item.level)
   if ('refinement' in item && item.refinement !== null)
-    bits.push('П' + item.refinement)
+    bits.push('R' + item.refinement)
   if ('main' in item && item.main)
     bits.push(
       item.main.name + (item.main.value === null ? '' : ' ' + item.main.value),

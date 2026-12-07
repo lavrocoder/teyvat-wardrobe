@@ -2,13 +2,18 @@ import { useState } from 'react'
 import {
   ArrowUpRight,
   ChevronRight,
+  Crown,
   Diamond,
+  Feather,
   Flower2,
+  Hourglass,
   Layers3,
+  Pencil,
   Plus,
   Search,
   SlidersHorizontal,
   Sword,
+  Wine,
 } from 'lucide-react'
 import {
   artifacts,
@@ -25,13 +30,14 @@ import {
 } from '../catalog'
 import { examples } from '../domain/examples'
 import {
-  itemText,
+  buildUsesItem,
   labels,
   type Build,
   type Group,
   type Wardrobe,
 } from '../domain/wardrobe'
-import { Element, Picture } from './common'
+import { Picture } from './common'
+import { EquipmentTooltip } from './EquipmentTooltip'
 
 function SearchBox({
   value,
@@ -80,6 +86,14 @@ function Filter({
     </label>
   )
 }
+const artifactSlotIcons = {
+  flower: Flower2,
+  plume: Feather,
+  sands: Hourglass,
+  goblet: Wine,
+  circlet: Crown,
+}
+
 export function BuildCard({
   data,
   b,
@@ -89,90 +103,115 @@ export function BuildCard({
   b: Build
   open: () => void
 }) {
-  const c = characters.get(b.character)!
-  const w = data.weapons.find((x) => x.id === b.weapon)
-  const info = w && weapons.get(w.key)
-  const a = data.artifacts.find((x) =>
-    Object.values(b.artifacts).includes(x.id),
-  )
-  const sets = new Set(
-    data.artifacts
-      .filter((x) => Object.values(b.artifacts).includes(x.id))
-      .map((x) => artifacts.get(x.key)!.set),
-  )
+  const character = characters.get(b.character)!
+  const weapon = data.weapons.find((entry) => entry.id === b.weapon)
+  const weaponInfo = weapon && weapons.get(weapon.key)
   return (
-    <button className="build-card" onClick={open} data-element={c.element}>
-      <div className="card-art">
-        {c.friendshipBackground && (
+    <button
+      className="build-card"
+      onClick={open}
+      data-element={character.element}
+    >
+      <span className="card-art">
+        {character.friendshipBackground && (
           <Picture
             className="friendship-background"
-            icon={c.friendshipBackground}
+            icon={character.friendshipBackground}
           />
         )}
-        <Picture className="build-portrait" icon={c.icon} />
-        <Element name={c.element} />
-        <span className="open-card">
+        <Picture className="build-portrait" icon={character.icon} />
+        <span className="open-card" aria-hidden="true">
           <ArrowUpRight size={17} />
         </span>
-      </div>
-      <div className="card-body">
-        <div className="card-char">{c.name}</div>
-        <h3>{b.name}</h3>
-        <div className="meta">
-          <Sword />
-          {info?.name ?? 'Без оружия'}
-        </div>
-        <div className="meta">
-          <Flower2 />
-          {a
-            ? sets.size === 1
-              ? artifacts.get(a.key)!.set
-              : 'Наборы артефактов · ' + sets.size
-            : 'Без артефактов'}
-        </div>
-        <div className="slot-strip">
-          {slots.map((s) => {
-            const owned = data.artifacts.find((x) => x.id === b.artifacts[s])
-            return (
-              <span
-                key={s}
-                title={
-                  slotNames[s] + ' · ' + (owned ? itemText(owned) : 'пусто')
-                }
-              >
-                {owned ? (
-                  <Picture icon={artifacts.get(owned.key)!.icon} />
-                ) : (
-                  <Diamond size={12} />
-                )}
-              </span>
-            )
-          })}
-        </div>
-      </div>
+        <span className="card-profile">
+          <span className="card-char">{character.name}</span>
+          <span className="card-build-name" title={b.name}>
+            {b.name}
+          </span>
+          <span
+            className="card-stars"
+            aria-label={'Редкость: ' + character.rarity}
+          >
+            {'★'.repeat(character.rarity)}
+          </span>
+        </span>
+      </span>
+      <span className="slot-strip">
+        <span
+          className="gear-slot"
+          data-rarity={weaponInfo?.rarity}
+          title={weapon ? undefined : 'Оружие · пусто'}
+        >
+          {weaponInfo && weapon ? (
+            <EquipmentTooltip item={weapon}>
+              <Picture icon={weaponInfo.icon} alt={weaponInfo.name} />
+              {weapon.level !== null && (
+                <span className="gear-level">{weapon.level}</span>
+              )}
+              {weapon.refinement !== null && (
+                <span className="gear-rank">R{weapon.refinement}</span>
+              )}
+            </EquipmentTooltip>
+          ) : (
+            <Sword size={20} aria-hidden="true" />
+          )}
+        </span>
+        {slots.map((slot) => {
+          const item = data.artifacts.find(
+            (entry) => entry.id === b.artifacts[slot],
+          )
+          const piece = item && artifacts.get(item.key)
+          const SlotIcon = artifactSlotIcons[slot]
+          return (
+            <span
+              key={slot}
+              className="gear-slot"
+              data-rarity={item?.rarity ?? undefined}
+              title={item ? undefined : slotNames[slot] + ' · пусто'}
+            >
+              {piece && item ? (
+                <EquipmentTooltip item={item}>
+                  <Picture icon={piece.icon} alt={piece.name} />
+                  {item.level !== null && (
+                    <span className="gear-level">+{item.level}</span>
+                  )}
+                </EquipmentTooltip>
+              ) : (
+                <SlotIcon size={20} aria-hidden="true" />
+              )}
+            </span>
+          )
+        })}
+      </span>
     </button>
   )
 }
 export function BuildLibrary({
   data,
+  scope,
   tab,
   setTab,
   edit,
   sample,
   create,
+  editEquipment,
 }: {
   data: Wardrobe
+  scope?: { group: Exclude<Group, 'builds'>; id: string; name: string }
   tab: 'mine' | 'examples'
   setTab: (t: 'mine' | 'examples') => void
   edit: (id: string) => void
   sample: (i: number) => void
-  create: () => void
+  create?: () => void
+  editEquipment?: () => void
 }) {
   const [query, setQuery] = useState('')
   const [element, setElement] = useState('')
   const cards =
-    tab === 'mine'
-      ? data.builds.map((b) => ({ data, b, open: () => edit(b.id) }))
+    tab === 'mine' || scope
+      ? data.builds
+          .filter((b) => !scope || buildUsesItem(b, scope.group, scope.id))
+          .map((b) => ({ data, b, open: () => edit(b.id) }))
       : examples.map((d, i) => ({
           data: d,
           b: d.builds[0],
@@ -198,32 +237,49 @@ export function BuildLibrary({
   return (
     <section className="library build-library">
       <div className="section-head">
-        <h2>Библиотека сборок</h2>
-        <div className="switch" aria-label="Источник сборок">
-          <button aria-pressed={tab === 'mine'} onClick={() => setTab('mine')}>
-            Мои сборки <span>{data.builds.length}</span>
-          </button>
-          <button
-            aria-pressed={tab === 'examples'}
-            onClick={() => setTab('examples')}
-          >
-            Примеры
-          </button>
-        </div>
+        <h2>{scope ? 'Сборки · ' + scope.name : 'Библиотека сборок'}</h2>
+        {!scope && (
+          <div className="switch" aria-label="Источник сборок">
+            <button
+              aria-pressed={tab === 'mine'}
+              onClick={() => setTab('mine')}
+            >
+              Мои сборки <span>{data.builds.length}</span>
+            </button>
+            <button
+              aria-pressed={tab === 'examples'}
+              onClick={() => setTab('examples')}
+            >
+              Примеры
+            </button>
+          </div>
+        )}
       </div>
       <div className="toolbar">
         <SearchBox value={query} change={setQuery} />
-        <Filter
-          label="Все стихии"
-          values={elements}
-          value={element}
-          change={setElement}
-        />
+        {scope?.group !== 'characters' && (
+          <Filter
+            label="Все стихии"
+            values={elements}
+            value={element}
+            change={setElement}
+          />
+        )}
       </div>
-      <button className="gold new-build" onClick={create}>
-        <Plus size={18} />
-        Новая сборка
-      </button>
+      {create && (
+        <button className="gold new-build" onClick={create}>
+          <Plus size={18} />
+          Новая сборка
+        </button>
+      )}
+      {editEquipment && (
+        <button className="new-build" onClick={editEquipment}>
+          <Pencil size={16} />
+          {scope?.group === 'weapons'
+            ? 'Редактировать оружие'
+            : 'Редактировать артефакт'}
+        </button>
+      )}
       <div className="cards">
         {filtered.map((x) => (
           <BuildCard key={x.b.id} {...x} />
@@ -233,7 +289,13 @@ export function BuildLibrary({
         <div className="empty">
           <Layers3 />
           <h3>
-            {cards.length ? 'Совпадений нет' : 'Здесь появятся ваши сборки'}
+            {cards.length
+              ? 'Совпадений нет'
+              : scope?.group === 'characters'
+                ? 'У персонажа пока нет сборок'
+                : scope
+                  ? 'Предмет пока не используется в сборках'
+                  : 'Здесь появятся ваши сборки'}
           </h3>
           {cards.length > 0 && (
             <button
@@ -250,6 +312,9 @@ export function BuildLibrary({
     </section>
   )
 }
+const buildPlural = new Intl.PluralRules('ru')
+const buildNouns = { one: 'сборка', few: 'сборки', many: 'сборок' }
+
 export function Collection({
   group,
   data,
@@ -266,6 +331,15 @@ export function Collection({
     [second, setSecond] = useState(''),
     [stat, setStat] = useState('')
   const entries = data[group].map((row) => {
+    const count = data.builds.filter((build) =>
+      buildUsesItem(build, group, row.id),
+    ).length
+    const plural = buildPlural.select(count)
+    const noun =
+      plural === 'one' || plural === 'few'
+        ? buildNouns[plural]
+        : buildNouns.many
+    const buildCount = count + ' ' + noun
     if (!('key' in row)) {
       const c = characters.get(row.id)!
       return {
@@ -273,17 +347,20 @@ export function Collection({
         name: c.name,
         icon: c.icon,
         detail: c.element + ' · ' + c.type,
-        level: row.level,
+        buildCount,
+        level: null,
         first: c.element,
         second: c.type,
         stat: '',
-        rank: row.constellation === null ? '' : 'C' + row.constellation,
+        rank: '',
       }
     }
     if ('refinement' in row) {
       const w = weapons.get(row.key)!
       return {
         id: row.id,
+        equipment: row,
+        buildCount,
         name: w.name,
         icon: w.icon,
         detail: w.type,
@@ -291,12 +368,14 @@ export function Collection({
         first: w.type,
         second: String(w.rarity) + ' ★',
         stat: '',
-        rank: row.refinement === null ? '' : 'П' + row.refinement,
+        rank: row.refinement === null ? '' : 'R' + row.refinement,
       }
     }
     const a = artifacts.get(row.key)!
     return {
       id: row.id,
+      equipment: row,
+      buildCount,
       name: a.name,
       icon: a.icon,
       detail: a.set + ' · ' + slotNames[a.slot as Slot],
@@ -371,10 +450,18 @@ export function Collection({
       <div className="items">
         {filtered.map((x) => (
           <button key={x.id} onClick={() => edit(x.id)}>
-            <Picture icon={x.icon} />
+            {'equipment' in x && x.equipment ? (
+              <EquipmentTooltip item={x.equipment}>
+                <Picture icon={x.icon} />
+              </EquipmentTooltip>
+            ) : (
+              <Picture icon={x.icon} />
+            )}
             <span>
               <b>{x.name}</b>
-              <small>{x.detail}</small>
+              <small>
+                {x.detail} · {x.buildCount}
+              </small>
               <small>
                 {[x.level !== null ? 'Ур. ' + x.level : '', x.rank, x.stat]
                   .filter(Boolean)

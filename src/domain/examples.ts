@@ -10,7 +10,7 @@ export function makeExample(
   mains: string[],
 ): Wardrobe {
   const data = empty()
-  data.characters.push({ id: character, level: null, constellation: null })
+  data.characters.push({ id: character })
   data.weapons.push({
     id: 'weapon-' + character,
     key: weapon,

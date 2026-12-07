@@ -10,6 +10,18 @@ export class WardrobeDB extends Dexie {
   constructor(name = 'teyvat-wardrobe') {
     super(name)
     this.version(1).stores({ saves: 'id' })
+    this.version(2)
+      .stores({ saves: 'id' })
+      .upgrade(async (transaction) => {
+        await transaction
+          .table<Snapshot & { id: string }>('saves')
+          .toCollection()
+          .modify((record) => {
+            record.data.characters = record.data.characters.map(({ id }) => ({
+              id,
+            }))
+          })
+      })
   }
   async read(): Promise<Snapshot> {
     const record = await this.saves.get('wardrobe')

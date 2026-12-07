@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Download, FileUp, Sparkles } from 'lucide-react'
-import { artifacts, catalog, characters, stats, weapons } from '../catalog'
+import { artifacts, catalog, stats, weapons } from '../catalog'
 import { examples } from '../domain/examples'
 import {
   labels,
@@ -21,7 +21,7 @@ export function agentGuide() {
     'Верни только JSON. У персонажа id равен ключу из справочника. У оружия и артефакта key равен ключу из справочника, а id обозначает конкретный экземпляр. У разных экземпляров и сборок должны быть разные устойчивые ID. Используй те же ID для повторной отправки.',
     'Для обновления существующей записи возьми её ID и все предыдущие поля из приложенного экспорта пользователя. При совпадении ID запись заменится целиком. Пропущенные массивы коллекции считаются пустыми в дополнении и не удаляют другие записи.',
     'Если значение не видно, используй null. Не угадывай снаряжение, характеристики, уровень или количество. Не добавляй сборку, если пользователь попросил только предметы. Пустые слоты пропускай. Не выдумывай ключи. Для неоднозначных предметов попроси уточнение.',
-    'Персонаж: level, constellation (0-6). Оружие: level, refinement (1-5). Артефакт: level (0-20), rarity, main (характеристика или null), substats (до четырёх характеристик). Характеристика: {"name":"Крит. урон %","value":7.8}. Проценты передавай в игровых единицах. Допустимые названия: ' +
+    'Персонаж содержит только id. Оружие: level, refinement (1-5). Артефакт: level (0-20), rarity, main (характеристика или null), substats (до четырёх характеристик). Характеристика: {"name":"Крит. урон %","value":7.8}. Проценты передавай в игровых единицах. Допустимые названия: ' +
       stats.join(', '),
     'Сборка: id, name, character (ID персонажа), weapon (ID экземпляра или null), artifacts (слот -> ID экземпляра). Все ссылки должны существовать после импорта. Оружие должно подходить персонажу, артефакт - слоту.',
     'Пример структуры (используй только данные пользователя):',
@@ -32,9 +32,6 @@ export function agentGuide() {
 }
 function unknowns(data: Wardrobe) {
   return [
-    ...data.characters
-      .filter((x) => x.level === null || x.constellation === null)
-      .map((x) => characters.get(x.id)?.name),
     ...data.weapons
       .filter((x) => x.level === null || x.refinement === null)
       .map((x) => weapons.get(x.key)?.name),

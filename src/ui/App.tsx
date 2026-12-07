@@ -12,20 +12,20 @@ import {
   FolderOpen,
   Layers3,
   Plus,
-  Sparkle,
   Sword,
   Users,
 } from 'lucide-react'
-import { characters } from '../catalog'
+import { artifacts, characters, weapons } from '../catalog'
 import { copyExample, examples } from '../domain/examples'
 import {
+  buildUsesItem,
   labels,
   type Build,
   type Group,
   type Wardrobe,
 } from '../domain/wardrobe'
 import { database, type Snapshot } from '../storage/database'
-import { BuildEditor } from './BuildEditor'
+import { BuildEditor, type BuildEditorHandle } from './BuildEditor'
 import { Exchange } from './Exchange'
 import { ItemEditor, type ItemGroup } from './ItemEditor'
 import { BuildLibrary, Collection } from './Library'
@@ -44,16 +44,38 @@ const addLabels = {
   artifacts: 'Добавить артефакт',
   characters: 'Добавить персонажа',
 }
-const readPage = () => pages.find((p) => location.hash === '#/' + p) ?? 'builds'
+function readPage() {
+  const [, section, id, subsection] = location.hash.split('/')
+  const page = pages.find((entry) => entry === section) ?? 'builds'
+  try {
+    return {
+      page,
+      itemId: subsection === 'builds' ? decodeURIComponent(id) : undefined,
+    }
+  } catch {
+    return { page, itemId: undefined }
+  }
+}
 type Session = {
   base: Snapshot
   group: Group | 'import'
   id?: string
   build?: Build
   example?: boolean
+  initialCharacter?: string
+  autosave?: { latest: Snapshot; queue: Promise<void> }
 }
+
+async function waitForAutosave(autosave: NonNullable<Session['autosave']>) {
+  let queue: Promise<void>
+  do {
+    queue = autosave.queue
+    await queue
+  } while (queue !== autosave.queue)
+}
+
 export function App() {
-  const [page, setPage] = useState(readPage)
+  const [{ page, itemId }, setPage] = useState(readPage)
   const [snap, setSnap] = useState<Snapshot | null>(null)
   const [loadError, setLoadError] = useState('')
   const [tab, setTab] = useState<'mine' | 'examples' | null>(null)
@@ -62,6 +84,25 @@ export function App() {
   const [notice, setNotice] = useState('')
   const [confirm, setConfirm] = useState(false)
   const pending = useRef(false)
+  const buildEditor = useRef<BuildEditorHandle>(null)
+  const itemName =
+    itemId &&
+    (page === 'characters'
+      ? characters.get(itemId)?.name
+      : page === 'weapons'
+        ? weapons.get(
+            snap?.data.weapons.find((item) => item.id === itemId)?.key ?? '',
+          )?.name
+        : page === 'artifacts'
+          ? artifacts.get(
+              snap?.data.artifacts.find((item) => item.id === itemId)?.key ??
+                '',
+            )?.name
+          : undefined)
+  const scope =
+    page !== 'builds' && itemId && itemName
+      ? { group: page, id: itemId, name: itemName }
+      : undefined
   useEffect(() => {
     const sub = liveQuery(() => database.read()).subscribe({
       next: setSnap,
@@ -82,14 +123,23 @@ export function App() {
     const t = setTimeout(() => setNotice(''), 3500)
     return () => clearTimeout(t)
   }, [notice])
-  const open = (group: Session['group'], id?: string) => {
+  const open = (
+    group: Session['group'],
+    id?: string,
+    initialCharacter?: string,
+  ) => {
     if (!snap) return
     setError('')
     setConfirm(false)
     setSession({
       group,
       id,
+      initialCharacter,
       base: snap,
+      autosave:
+        group === 'builds'
+          ? { latest: snap, queue: Promise.resolve() }
+          : undefined,
       build:
         group === 'builds'
           ? snap.data.builds.find((x) => x.id === id)
@@ -106,16 +156,43 @@ export function App() {
       build,
       example: true,
       base: { ...snap, data: next },
+      autosave: { latest: snap, queue: Promise.resolve() },
     })
   }
   const close = () => {
-    if (!pending.current) setSession(null)
+    if (pending.current) return
+    if (!session?.autosave) {
+      setSession(null)
+      return
+    }
+    void waitForAutosave(session.autosave).then(() => {
+      if (!pending.current)
+        setSession((current) => (current === session ? null : current))
+    })
+  }
+  const autosaveBuild = (data: Wardrobe) => {
+    const autosave = session?.autosave
+    if (!autosave || pending.current) return
+    autosave.queue = autosave.queue.then(async () => {
+      try {
+        autosave.latest = await database.save(data, autosave.latest.revision)
+        setSnap(autosave.latest)
+        setTab('mine')
+        setError('')
+      } catch (e) {
+        console.error('Ошибка автосохранения сборки', e)
+        setError(message(e))
+      }
+    })
   }
   const save = async (next: Wardrobe) => {
     if (!session || pending.current) return
     pending.current = true
     try {
-      const latest = await database.save(next, session.base.revision)
+      const latest = await database.save(
+        next,
+        session.autosave?.latest.revision ?? session.base.revision,
+      )
       setSnap(latest)
       setSession(null)
       setNotice('Изменения сохранены')
@@ -132,16 +209,16 @@ export function App() {
       pending.current = false
     }
   }
-  const remove = () => {
-    if (!session?.id || session.group === 'import') return
+  const remove = async () => {
+    if (!session?.id || session.group === 'import' || pending.current) return
     const { group, id } = session
-    const next = structuredClone(session.base.data)
-    const referenced = next.builds.some(
-      (b) =>
-        (group === 'characters' && b.character === id) ||
-        (group === 'weapons' && b.weapon === id) ||
-        (group === 'artifacts' && Object.values(b.artifacts).includes(id)),
+    if (session.autosave) await waitForAutosave(session.autosave)
+    const next = structuredClone(
+      session.autosave?.latest.data ?? session.base.data,
     )
+    const referenced =
+      group !== 'builds' &&
+      next.builds.some((build) => buildUsesItem(build, group, id))
     if (referenced) {
       setError(
         'Эта запись используется в сборке. Сначала измените или удалите связанные сборки.',
@@ -198,7 +275,15 @@ export function App() {
             <BookOpen size={16} />
             <span>Гардероб</span>
             <ChevronRight size={13} />
-            <b>{labels[page]}</b>
+            {scope ? (
+              <>
+                <a href={'#/' + scope.group}>{labels[scope.group]}</a>
+                <ChevronRight size={13} />
+                <b>{scope.name}</b>
+              </>
+            ) : (
+              <b>{labels[page]}</b>
+            )}
           </div>
           <div className="tools-row">
             <button disabled={!snap} onClick={() => open('import')}>
@@ -225,15 +310,26 @@ export function App() {
         {loadError && (
           <p role="alert">Не удалось открыть хранилище. {loadError}</p>
         )}
-        {page === 'builds' ? (
+        {page === 'builds' || scope ? (
           snap && (
             <BuildLibrary
+              key={scope ? scope.group + '/' + scope.id : 'all'}
+              scope={scope}
               data={snap.data}
               tab={tab ?? (snap.data.builds.length ? 'mine' : 'examples')}
               setTab={setTab}
               edit={(id) => open('builds', id)}
               sample={sample}
-              create={() => open('builds')}
+              create={
+                !scope || scope.group === 'characters'
+                  ? () => open('builds', undefined, scope?.id)
+                  : undefined
+              }
+              editEquipment={
+                scope && scope.group !== 'characters'
+                  ? () => open(scope.group, scope.id)
+                  : undefined
+              }
             />
           )
         ) : (
@@ -260,24 +356,16 @@ export function App() {
                 group={page}
                 key={page}
                 data={snap.data}
-                edit={(id) => open(page, id)}
+                edit={(id) => {
+                  location.hash =
+                    '#/' + page + '/' + encodeURIComponent(id) + '/builds'
+                }}
                 create={() => open(page)}
               />
             )}
           </>
         )}
         {!snap && !loadError && <p role="status">Открываем гардероб…</p>}
-        <footer>
-          <span>
-            <Sparkle size={13} />
-            Гардероб Тейвата
-          </span>
-          <span>
-            Genshin Impact © HoYoverse ·{' '}
-            <a href="https://github.com/theBowja/genshin-db">Справочник</a> ·{' '}
-            <a href="https://enka.network/">Изображения</a>
-          </span>
-        </footer>
       </main>
       {notice && (
         <div className="toast" role="status">
@@ -287,7 +375,9 @@ export function App() {
       )}
       {session && (
         <Modal
-          close={close}
+          close={() => {
+            if (!buildEditor.current?.backToBuild()) close()
+          }}
           title={
             session.group === 'import'
               ? 'Импорт данных'
@@ -301,17 +391,19 @@ export function App() {
           {session.example && (
             <p className="sample-note">
               Пример для персонажа{' '}
-              {characters.get(session.build!.character)!.name}. При сохранении в
-              коллекцию добавятся экземпляры экипировки.
+              {characters.get(session.build!.character)!.name}. Первое изменение
+              сохранит сборку и её экипировку в коллекцию.
             </p>
           )}
           {session.group === 'import' ? (
             <Exchange data={session.base.data} save={save} />
           ) : session.group === 'builds' ? (
             <BuildEditor
+              ref={buildEditor}
               initial={session.base.data}
               original={session.build}
-              save={save}
+              initialCharacter={session.initialCharacter}
+              save={autosaveBuild}
               cancel={close}
             />
           ) : (

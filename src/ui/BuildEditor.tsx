@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useId, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { newId } from '../domain/id'
-import { ChevronRight, Plus, Sword, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, Sword, X } from 'lucide-react'
 import {
   artifacts,
   catalog,
@@ -21,14 +21,22 @@ import { Field, message, Picture } from './common'
 import { ItemEditor } from './ItemEditor'
 
 type Position = Slot | 'weapon'
+export interface BuildEditorHandle {
+  backToBuild: () => boolean
+}
+
 export function BuildEditor({
+  ref,
   initial,
   original,
+  initialCharacter,
   save,
   cancel,
 }: {
+  ref?: Ref<BuildEditorHandle>
   initial: Wardrobe
   original?: Build
+  initialCharacter?: string
   save: (next: Wardrobe) => void
   cancel: () => void
 }) {
@@ -37,8 +45,10 @@ export function BuildEditor({
     structuredClone(
       original ?? {
         id: newId(),
-        name: '',
-        character: '',
+        name: initialCharacter
+          ? (characters.get(initialCharacter)?.name ?? '')
+          : '',
+        character: initialCharacter ?? '',
         weapon: null,
         artifacts: {},
       },
@@ -48,18 +58,56 @@ export function BuildEditor({
   const [creating, setCreating] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
+  const [choosingCharacter, setChoosingCharacter] = useState(false)
+  const [characterQuery, setCharacterQuery] = useState('')
+  const characterPickerId = useId()
+  const characterButton = useRef<HTMLButtonElement>(null)
   const char = characters.get(build.character)
-  const assign = (p: Position, id?: string) => {
-    if (p === 'weapon') setBuild({ ...build, weapon: id ?? null })
+  const closeCharacterPicker = () => {
+    setChoosingCharacter(false)
+    requestAnimationFrame(() => characterButton.current?.focus())
+  }
+  const matchingCharacters = choosingCharacter
+    ? catalog.characters.filter((entry) => matches(characterQuery, entry.name))
+    : []
+  const ownedCharacters = new Set(draft.characters.map((entry) => entry.id))
+  const updateBuild = (nextBuild: Build, wardrobe = draft) => {
+    setBuild(nextBuild)
+    const character = characters.get(nextBuild.character)
+    if (!character) return
+
+    const savedBuild = {
+      ...nextBuild,
+      name: nextBuild.name.trim() || character.name,
+    }
+    const next = structuredClone(wardrobe)
+    if (!next.characters.some((entry) => entry.id === character.key))
+      next.characters.push({ id: character.key })
+    const index = next.builds.findIndex((entry) => entry.id === savedBuild.id)
+    if (index === -1) next.builds.push(savedBuild)
+    else next.builds[index] = savedBuild
+    setDraft(next)
+    save(next)
+  }
+  const backToBuild = () => {
+    if (!position) return false
+    setCreating(false)
+    setPosition(null)
+    setQuery('')
+    setError('')
+    return true
+  }
+  useImperativeHandle(ref, () => ({ backToBuild }))
+
+  const assign = (p: Position, id?: string, wardrobe = draft) => {
+    if (p === 'weapon') updateBuild({ ...build, weapon: id ?? null }, wardrobe)
     else {
       const equipment = { ...build.artifacts }
       if (id) equipment[p] = id
       else delete equipment[p]
-      setBuild({ ...build, artifacts: equipment })
+      updateBuild({ ...build, artifacts: equipment }, wardrobe)
     }
-    setCreating(false)
-    setPosition(null)
-    setQuery('')
+    backToBuild()
   }
   if (position && creating)
     return (
@@ -72,9 +120,7 @@ export function BuildEditor({
           done={(next, id) => {
             try {
               validate(next)
-              setDraft(next)
-              assign(position, id)
-              setError('')
+              assign(position, id, next)
             } catch (e) {
               setError(message(e))
             }
@@ -131,79 +177,115 @@ export function BuildEditor({
           <Plus size={16} />
           Создать предмет
         </button>
-        <button
-          onClick={() => {
-            setPosition(null)
-            setQuery('')
-          }}
-        >
-          Назад к сборке
-        </button>
+        <button onClick={backToBuild}>Назад к сборке</button>
       </section>
     )
   }
-  const submit = () => {
-    const next = structuredClone(draft)
-    if (!next.characters.some((x) => x.id === build.character))
-      next.characters.push({
-        id: build.character,
-        level: null,
-        constellation: null,
-      })
-    next.builds = [...next.builds.filter((x) => x.id !== build.id), build]
-    save(next)
-  }
   return (
-    <form
-      className="editor"
-      onSubmit={(e) => {
-        e.preventDefault()
-        submit()
-      }}
-    >
+    <form className="editor" onSubmit={(e) => e.preventDefault()}>
       <Field label="Название сборки">
         <input
-          required
           maxLength={120}
           value={build.name}
           autoFocus
-          placeholder="Например, через мастерство стихий"
-          onChange={(e) => setBuild({ ...build, name: e.target.value })}
+          placeholder={char?.name ?? 'Имя персонажа'}
+          onChange={(e) => updateBuild({ ...build, name: e.target.value })}
         />
       </Field>
-      <Field label="Персонаж">
-        <select
-          required
-          value={build.character}
-          onChange={(e) => {
-            const id = e.target.value
-            const compatible = char?.type === characters.get(id)?.type
-            setBuild({
-              ...build,
-              character: id,
-              weapon: compatible ? build.weapon : null,
-            })
-          }}
-        >
-          <option value="">Выберите персонажа</option>
-          <optgroup label="Моя коллекция">
-            {draft.characters.map((x) => (
-              <option key={x.id} value={x.id}>
-                {characters.get(x.id)!.name}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Добавить из справочника">
-            {catalog.characters
-              .filter((x) => !draft.characters.some((c) => c.id === x.key))
-              .map((x) => (
-                <option value={x.key} key={x.key}>
-                  {x.name}
-                </option>
-              ))}
-          </optgroup>
-        </select>
-      </Field>
+      <div
+        className="field character-field"
+        onBlur={(event) => {
+          if (
+            event.relatedTarget &&
+            !event.currentTarget.contains(event.relatedTarget)
+          )
+            setChoosingCharacter(false)
+        }}
+        onKeyDown={(event) => {
+          if (choosingCharacter && event.key === 'Escape') {
+            event.preventDefault()
+            closeCharacterPicker()
+          }
+        }}
+      >
+        <span>Персонаж</span>
+        {choosingCharacter ? (
+          <input
+            className="character-search"
+            type="search"
+            autoFocus
+            aria-label="Поиск персонажа"
+            aria-controls={characterPickerId}
+            value={characterQuery}
+            placeholder="Введите имя"
+            onChange={(event) => setCharacterQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault()
+            }}
+          />
+        ) : (
+          <button
+            ref={characterButton}
+            type="button"
+            className="character-choice"
+            aria-expanded={false}
+            onClick={() => {
+              setCharacterQuery('')
+              setChoosingCharacter(true)
+            }}
+          >
+            {char && <Picture icon={char.icon} />}
+            <span>{char?.name ?? 'Выберите персонажа'}</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </button>
+        )}
+        {choosingCharacter && (
+          <div className="character-picker" id={characterPickerId}>
+            <div className="pick-list">
+              {[true, false].map((owned) => {
+                const entries = matchingCharacters.filter(
+                  (entry) => ownedCharacters.has(entry.key) === owned,
+                )
+                if (!entries.length) return null
+                return (
+                  <div className="character-pick-group" key={String(owned)}>
+                    <small>{owned ? 'Моя коллекция' : 'Из справочника'}</small>
+                    {entries.map((entry) => (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        aria-pressed={entry.key === build.character}
+                        onClick={() => {
+                          updateBuild({
+                            ...build,
+                            name:
+                              !build.name.trim() || build.name === char?.name
+                                ? entry.name
+                                : build.name,
+                            character: entry.key,
+                            weapon:
+                              char?.type === entry.type ? build.weapon : null,
+                          })
+                          closeCharacterPicker()
+                        }}
+                      >
+                        <Picture icon={entry.icon} />
+                        <span>
+                          {entry.name}
+                          <small>
+                            {entry.element} · {entry.type}
+                          </small>
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )
+              })}
+              {!matchingCharacters.length && <p>Совпадений нет.</p>}
+            </div>
+          </div>
+        )}
+      </div>
       <h3>Экипировка</h3>
       <div className="equipment">
         {(['weapon', ...slots] as const).map((p) => {
@@ -234,7 +316,9 @@ export function BuildEditor({
                 )}
                 <span>
                   <small>{p === 'weapon' ? 'Оружие' : slotNames[p]}</small>
-                  <b>{item ? itemText(item) : 'Выбрать предмет'}</b>
+                  <span className="equipment-item">
+                    {item ? itemText(item) : 'Выбрать предмет'}
+                  </span>
                 </span>
                 <ChevronRight size={16} />
               </button>
@@ -254,9 +338,8 @@ export function BuildEditor({
       </div>
       <div className="actions">
         <button type="button" onClick={cancel}>
-          Отмена
+          Закрыть
         </button>
-        <button className="gold">Сохранить сборку</button>
       </div>
     </form>
   )

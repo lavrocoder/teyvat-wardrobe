@@ -142,7 +142,7 @@ it('показывает предпросмотр импорта, а ввод н
   )
   await user.click(screen.getByText('Проверить данные'))
   expect(within(screen.getByRole('list')).getByText('Райдэн')).toBeTruthy()
-  expect(screen.getByText(/незаполненные характеристики/)).toBeTruthy()
+  expect(screen.queryByText(/незаполненные характеристики/)).toBeNull()
   expect(save).not.toHaveBeenCalled()
   await user.clear(box)
   expect(screen.queryByText('Применить импорт')).toBeNull()
