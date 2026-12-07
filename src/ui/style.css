@@ -417,8 +417,8 @@ select optgroup {
   --ground: #5c5038;
 }
 .card-art {
-  display: block;
-  height: clamp(148px, 13vw, 208px);
+  display: grid;
+  aspect-ratio: 12 / 5;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -485,7 +485,6 @@ select optgroup {
   justify-content: center;
   align-items: flex-start;
   gap: 4px;
-  min-height: 100%;
   margin-left: 35%;
   padding: 14px 32px 12px 12px;
   background: linear-gradient(90deg, transparent, #141720d9 35%, #141720e8);
