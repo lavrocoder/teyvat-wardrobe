@@ -255,7 +255,7 @@ export function BuildLibrary({
           </div>
         )}
       </div>
-      <div className="toolbar">
+      <div className="toolbar" role="group" aria-label="Инструменты сборок">
         <SearchBox value={query} change={setQuery} />
         {scope?.group !== 'characters' && (
           <Filter
@@ -265,13 +265,13 @@ export function BuildLibrary({
             change={setElement}
           />
         )}
+        {create && (
+          <button className="gold" onClick={create}>
+            <Plus size={18} />
+            Новая сборка
+          </button>
+        )}
       </div>
-      {create && (
-        <button className="gold new-build" onClick={create}>
-          <Plus size={18} />
-          Новая сборка
-        </button>
-      )}
       {editEquipment && (
         <button className="new-build" onClick={editEquipment}>
           <Pencil size={16} />

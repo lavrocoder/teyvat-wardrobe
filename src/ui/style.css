@@ -181,15 +181,15 @@ small {
   height: 47px;
   background: radial-gradient(ellipse at top left, #3c3528, #201f1e);
 }
-.nav-heading,
 .eyebrow {
   text-transform: uppercase;
   letter-spacing: 0.16em;
   font-size: 0.67rem;
 }
 .nav-heading {
+  font-size: 0.8rem;
   color: #939ba6;
-  margin: 23px 13px 10px;
+  margin: 24px 13px 8px;
 }
 .nav-heading:first-child {
   margin-top: 0;
@@ -373,16 +373,15 @@ select optgroup {
   border-radius: 13px;
   background: var(--panel);
   width: 100%;
-  transition:
-    border-color 0.22s,
-    transform 0.22s,
-    box-shadow 0.22s;
+  transition: border-color 0.18s;
 }
 .build-card:hover {
-  background: #1d242b;
-  transform: translateY(-3px);
+  background: var(--panel);
   border-color: #686458;
-  box-shadow: 0 7px 22px #0003;
+}
+.build-card:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 [data-element] {
   --tint: #84938a;
@@ -449,11 +448,6 @@ select optgroup {
   object-position: center bottom;
   filter: drop-shadow(0 3px 6px #10141a66);
   z-index: -1;
-  transform-origin: center bottom;
-  transition: transform 0.3s;
-}
-.build-card:hover .build-portrait {
-  transform: scale(1.035);
 }
 .element,
 .open-card {

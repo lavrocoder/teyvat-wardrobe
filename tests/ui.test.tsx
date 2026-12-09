@@ -92,8 +92,9 @@ it('сохраняет выбранный артефакт до закрытия
   expect(save).toHaveBeenCalledOnce()
   expect(original.artifacts).toEqual({})
 })
-it('фильтрует сборки по стихии и названию', async () => {
+it('группирует создание сборки с фильтрами по стихии и названию', async () => {
   const user = userEvent.setup()
+  const create = vi.fn()
   render(
     <BuildLibrary
       data={empty()}
@@ -101,14 +102,17 @@ it('фильтрует сборки по стихии и названию', asyn
       setTab={() => {}}
       edit={() => {}}
       sample={() => {}}
-      create={() => {}}
+      create={create}
     />,
   )
-  await user.selectOptions(screen.getByLabelText('Все стихии'), 'Гидро')
+  const controls = within(screen.getByRole('group', { name: 'Инструменты сборок' }))
+  await user.selectOptions(controls.getByLabelText('Все стихии'), 'Гидро')
   expect(screen.queryByText('Райдэн')).toBeNull()
   expect(screen.getByText('Нёвиллет')).toBeTruthy()
-  await user.type(screen.getByLabelText('Поиск'), 'меч')
+  await user.type(controls.getByLabelText('Поиск'), 'меч')
   expect(screen.getByText('Совпадений нет')).toBeTruthy()
+  await user.click(controls.getByRole('button', { name: 'Новая сборка' }))
+  expect(create).toHaveBeenCalledOnce()
 })
 it('совмещает фильтры по набору, слоту и характеристике', async () => {
   const user = userEvent.setup()
